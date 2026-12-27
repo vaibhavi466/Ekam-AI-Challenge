@@ -86,3 +86,10 @@ def test_code_sets_handoff_from_the_basis():
 def test_handoff_never_sends_the_models_wording():
     reply = ask(FakeClient(("reply", {"basis": "needs_person", "answer": "Her email is a@b.com"})))
     assert "a@b.com" not in reply.answer
+
+
+def test_invented_number_gets_one_repair_then_handoff():
+    bad = ("reply", {"basis": "found", "answer": "It is Rs 9,999."})
+    fixed = ask(FakeClient(bad, ("reply", {"basis": "found", "answer": "No price listed."})))
+    assert (fixed.answer, fixed.handoff) == ("No price listed.", False)
+    assert ask(FakeClient(bad, bad)).handoff is True

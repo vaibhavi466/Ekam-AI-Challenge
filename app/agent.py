@@ -9,6 +9,7 @@ import psycopg
 from app.config import MAX_ANSWER_CHARS, MAX_MODEL_CALLS
 from app.database import Database
 from app.llm import LLM
+from app.number_check import unsupported_numbers
 from app.sql_guard import UnsafeSQL, check_sql
 
 HANDOFF_TEXT = "I can't confirm that myself, so a team member will help you with this shortly."
@@ -101,6 +102,9 @@ async def answer(llm: LLM, db: Database, card: str, tables: dict[str, set[str]],
         *history,
         {"role": "user", "content": message},
     ]
+    # Everything the model was shown counts as evidence, except our own instructions.
+    evidence = [card, date.today().isoformat(), message, *(turn["content"] for turn in history)]
+    already_repaired = False
     for step in range(MAX_MODEL_CALLS):
         # On the last call only `reply` is offered, so the loop always ends.
         tools = TOOLS if step < MAX_MODEL_CALLS - 1 else TOOLS[1:]
@@ -117,9 +121,19 @@ async def answer(llm: LLM, db: Database, card: str, tables: dict[str, set[str]],
             if call.function.name == "reply" and str(arguments.get("answer", "")).strip():
                 if arguments.get("basis") in HANDOFF_BASES:
                     return Reply(HANDOFF_TEXT, True)  # never send the model's own wording here
-                return Reply(clean(str(arguments["answer"])), False)
-            if call.function.name == "run_sql" and arguments.get("sql"):
+                text = clean(str(arguments["answer"]))
+                invented = unsupported_numbers(text, evidence)
+                if not invented:
+                    return Reply(text, False)
+                if already_repaired:
+                    return Reply(HANDOFF_TEXT, True)
+                already_repaired = True
+                listed = ", ".join(f"{number:g}" for number in sorted(invented))
+                result = (f"NOT SENT: {listed} is not in any query result. Look it up or calculate "
+                          "it with run_sql, or reply again without it.")
+            elif call.function.name == "run_sql" and arguments.get("sql"):
                 result = await run_query(db, str(arguments["sql"]), tables)
+                evidence.append(result)
             else:
                 result = "ERROR: unknown tool or missing arguments"
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
