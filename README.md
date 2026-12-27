@@ -35,4 +35,4 @@ python eval/run_eval.py score results/run1.csv
 python scripts/chat.py http://localhost:8000
 ```
 
-Local practice run, 27 Dec 2026, marked by hand: 55/55 points on 30 questions.
+Practice questions (30), 27 Dec 2026, marked by hand: 55/55 points locally, 50/55 on the live API. The one wrong claim has since been fixed.
