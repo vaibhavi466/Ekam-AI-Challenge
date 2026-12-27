@@ -87,7 +87,7 @@ def get_session(source_id: str, session_id: str) -> Session:
     return session
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])  # uptime checks use HEAD
 async def health() -> dict:
     return {"status": "ok"}
 

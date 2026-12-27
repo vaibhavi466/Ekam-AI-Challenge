@@ -1,7 +1,7 @@
-fastapi>=0.115
-uvicorn>=0.32
-psycopg[binary,pool]>=3.2
-sqlglot>=30,<31
-openai>=2
-cryptography>=43
-python-dotenv>=1
+fastapi==0.168.5
+uvicorn==0.58.0
+psycopg[binary,pool]==3.3.11
+sqlglot==30.41.0
+openai==3.76.1
+cryptography==51.0.1
+python-dotenv==1.2.5
