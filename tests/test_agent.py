@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 
 import httpx2 as httpx
@@ -7,7 +8,7 @@ import openai
 
 from app.agent import answer, clean
 from app.config import ModelLimit
-from app.llm import LLM
+from app.llm import LLM, PacedModel
 
 
 class FakeDatabase:
@@ -93,3 +94,32 @@ def test_invented_number_gets_one_repair_then_handoff():
     fixed = ask(FakeClient(bad, ("reply", {"basis": "found", "answer": "No price listed."})))
     assert (fixed.answer, fixed.handoff) == ("No price listed.", False)
     assert ask(FakeClient(bad, bad)).handoff is True
+
+
+def test_slow_model_is_overtaken_by_the_other(monkeypatch):
+    monkeypatch.setattr("app.llm.HEDGE_SECONDS", 0.05)
+    client = FakeClient(("reply", {"basis": "found", "answer": "fast"}))
+    quick_create = client.create
+
+    async def create(**request):
+        if request["model"] == "first":
+            await asyncio.sleep(5)
+        return await quick_create(**request)
+
+    client.chat.completions.create = create
+    assert ask(client).answer == "fast"
+
+
+def test_token_limit_makes_a_model_wait():
+    model = PacedModel(ModelLimit("small", 30, 1000))
+    model.calls.append((time.monotonic(), 700))
+    assert model.wait_time(200) == 0
+    assert 59 < model.wait_time(400) <= 60
+
+
+def test_second_tier_is_used_only_when_the_first_is_full():
+    client = FakeClient(*[("reply", {"basis": "found", "answer": "ok"})] * 3)
+    llm = LLM(client, [ModelLimit("backup", 9, tier=1), ModelLimit("main", 2)])
+    for _ in range(3):
+        asyncio.run(answer(llm, FakeDatabase(), "card", {}, [], "hi"))
+    assert [r["model"] for r in client.requests] == ["main", "main", "backup"]

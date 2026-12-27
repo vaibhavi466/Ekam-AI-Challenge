@@ -1,5 +1,6 @@
-"""Call the language model while staying inside free-tier limits."""
+"""Call free language models, staying inside their limits and surviving slow or failed calls."""
 import asyncio
+import json
 import logging
 import time
 from collections import deque
@@ -10,29 +11,40 @@ from app import config
 
 log = logging.getLogger("ekam")
 
-# Healthy calls take one to three seconds. Giving up early leaves time to try the other model.
-CALL_TIMEOUT_SECONDS = 5
+# A healthy call takes about one second. After this long we also ask another model.
+HEDGE_SECONDS = 2.5
+CALL_TIMEOUT_SECONDS = 12
+CHARS_PER_TOKEN = 3.5  # rough, on the safe side
 
 
 class PacedModel:
-    """Remembers recent call times so we wait instead of being refused."""
+    """Remembers the last minute of calls so we wait instead of being refused."""
 
     def __init__(self, limit: config.ModelLimit):
         self.name = limit.name
-        self.per_minute = limit.per_minute
-        self.calls: deque[float] = deque()
+        self.limit = limit
+        self.calls: deque[tuple[float, float]] = deque()  # (time, tokens)
         self.blocked_until = 0.0
 
-    def wait_time(self) -> float:
+    def wait_time(self, tokens: float) -> float:
+        """Seconds until this model may be called with `tokens` more tokens."""
         now = time.monotonic()
-        while self.calls and now - self.calls[0] >= 60:
+        while self.calls and now - self.calls[0][0] >= 60:
             self.calls.popleft()
-        window = 60 - (now - self.calls[0]) if len(self.calls) >= self.per_minute else 0.0
-        return max(window, self.blocked_until - now, 0.0)
+        calls_left = len(self.calls)
+        tokens_used = sum(used for _, used in self.calls)
+        wait = 0.0
+        for called_at, used in self.calls:  # oldest first: how many must expire to make room?
+            if (calls_left < self.limit.requests_per_minute
+                    and tokens_used + tokens <= self.limit.tokens_per_minute):
+                break
+            wait = called_at + 60 - now
+            calls_left -= 1
+            tokens_used -= used
+        return max(wait, self.blocked_until - now, 0.0)
 
-    def load(self) -> tuple[float, float]:
-        """Sort key: the soonest free model first, then the least used one."""
-        return self.wait_time(), len(self.calls) / self.per_minute
+    def load(self) -> float:
+        return len(self.calls) / self.limit.requests_per_minute
 
 
 class LLM:
@@ -42,24 +54,42 @@ class LLM:
             max_retries=0, timeout=CALL_TIMEOUT_SECONDS)
         self.models = [PacedModel(limit) for limit in limits or config.model_limits()]
 
+    async def _call(self, model: PacedModel, messages: list[dict], tools: list[dict]):
+        """Return the model's message, or None if the call failed."""
+        started = time.monotonic()
+        try:
+            response = await self.client.chat.completions.create(
+                model=model.name, messages=messages, tools=tools, tool_choice="required")
+        except openai.APIError as error:
+            log.warning("model=%s error=%s status=%s", model.name, type(error).__name__,
+                        getattr(error, "status_code", None))
+            pause = 10 if isinstance(error, openai.RateLimitError) else 1
+            model.blocked_until = time.monotonic() + pause
+            return None
+        log.info("model=%s seconds=%.1f", model.name, time.monotonic() - started)
+        return response.choices[0].message if response.choices else None
+
     async def ask(self, messages: list[dict], tools: list[dict]):
-        """Return the model's message, retrying until the caller's deadline cancels us."""
-        while True:
-            model = min(self.models, key=PacedModel.load)
-            if (wait := model.wait_time()) > 0:
-                await asyncio.sleep(min(wait, 0.5))
-                continue
-            started = time.monotonic()
-            model.calls.append(started)
-            try:
-                response = await self.client.chat.completions.create(
-                    model=model.name, messages=messages, tools=tools, tool_choice="required")
-                log.info("model=%s seconds=%.1f", model.name, time.monotonic() - started)
-                if response.choices:
-                    return response.choices[0].message
-                log.warning("model=%s returned no choices", model.name)
-            except openai.APIError as error:
-                log.warning("model=%s error=%s status=%s", model.name, type(error).__name__,
-                            getattr(error, "status_code", None))
-                pause = 10 if isinstance(error, openai.RateLimitError) else 1
-                model.blocked_until = time.monotonic() + pause
+        """Return the first good reply, retrying until the caller's deadline cancels us."""
+        tokens = len(json.dumps([messages, tools], ensure_ascii=False)) / CHARS_PER_TOKEN
+        running: dict[asyncio.Task, PacedModel] = {}
+        try:
+            while True:
+                idle = [model for model in self.models if model not in running.values()]
+                ready = [model for model in idle if model.wait_time(tokens) == 0]
+                if ready:
+                    model = min(ready, key=lambda m: (m.limit.tier, m.load()))
+                    model.calls.append((time.monotonic(), tokens))
+                    running[asyncio.create_task(self._call(model, messages, tools))] = model
+                elif not running:
+                    await asyncio.sleep(0.2)
+                    continue
+                done, _ = await asyncio.wait(
+                    running, timeout=HEDGE_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    del running[task]
+                    if message := task.result():
+                        return message
+        finally:
+            for task in running:
+                task.cancel()

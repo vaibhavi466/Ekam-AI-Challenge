@@ -15,18 +15,25 @@ HISTORY_TURNS = 6
 MAX_ANSWER_CHARS = 1000
 
 
+# Models separated by "," share the work. Models after "|" are used only when those are busy.
+# Each entry is name:requests_per_minute:tokens_per_minute.
+DEFAULT_MODELS = "gemini-3.5-flash-lite:15:250000,gemini-3.1-flash-lite:15:250000"
+
+
 @dataclass(frozen=True)
 class ModelLimit:
     name: str
-    per_minute: int
+    requests_per_minute: int
+    tokens_per_minute: int = 250_000
+    tier: int = 0
 
 
 def model_limits() -> list[ModelLimit]:
-    raw = os.getenv("MODELS", "gemini-3.5-flash-lite:15,gemini-3.1-flash-lite:15")
     limits = []
-    for item in raw.split(","):
-        name, _, per_minute = item.strip().partition(":")
-        limits.append(ModelLimit(name, int(per_minute or 15)))
+    for tier, group in enumerate(os.getenv("MODELS", DEFAULT_MODELS).split("|")):
+        for item in group.split(","):
+            name, requests, tokens = item.strip().split(":")
+            limits.append(ModelLimit(name, int(requests), int(tokens), tier))
     return limits
 
 
