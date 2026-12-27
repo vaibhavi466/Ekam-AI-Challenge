@@ -22,7 +22,7 @@ CHARS_PER_TOKEN = 3.5  # rough, on the safe side
 
 def read_rate_limit(error: openai.RateLimitError) -> tuple[str, float]:
     """Return which quota was hit, and how many seconds to leave the model alone."""
-    text = str(error)
+    text = error.response.text  # Gemini sends a list here, which the SDK leaves out of str(error)
     names = re.findall(r"quotaId\W+([\w-]+)", text) or re.findall(r"quota_?[mM]etric\W+([\w./-]+)", text)
     if re.search(r"per_?day", text, re.I):
         return ",".join(names) or "daily", DAILY_QUOTA_PAUSE_SECONDS

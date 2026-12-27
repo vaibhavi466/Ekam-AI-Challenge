@@ -44,8 +44,8 @@ def ask(client):
 
 
 def rate_limited(text="slow down"):
-    response = httpx.Response(429, request=httpx.Request("POST", "https://example.com"))
-    return openai.RateLimitError(text, response=response, body=None)
+    response = httpx.Response(429, text=text, request=httpx.Request("POST", "https://example.com"))
+    return openai.RateLimitError("slow down", response=response, body=None)
 
 
 def test_query_then_reply():
@@ -70,8 +70,9 @@ def test_rate_limit_switches_model():
     assert [r["model"] for r in client.requests] == ["first", "second"]
 
 
-DAILY = ("Error code: 429 - [{'error': {'details': [{'violations': [{'quotaId': "
-         "'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]}, {'retryDelay': '7s'}]}}]")
+DAILY = json.dumps([{"error": {"code": 429, "details": [
+    {"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+    {"retryDelay": "7s"}]}}], indent=2)
 
 
 def test_rate_limit_message_tells_daily_from_minute():
