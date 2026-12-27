@@ -112,7 +112,7 @@ async def answer(llm: LLM, db: Database, card: str, tables: dict[str, set[str]],
         # On the last call only `reply` is offered, so the loop always ends.
         tools = TOOLS if step < MAX_MODEL_CALLS - 1 else TOOLS[1:]
         response = await llm.ask(messages, tools, arrived)
-        if not response.tool_calls:
+        if response is None or not response.tool_calls:
             break
         # Send the message back exactly as received: Gemini attaches data it needs to see again.
         messages.append(response.model_dump(exclude_none=True))

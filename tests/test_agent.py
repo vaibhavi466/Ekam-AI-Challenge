@@ -9,7 +9,7 @@ import pytest
 
 from app.agent import answer, clean
 from app.config import ModelLimit
-from app.llm import LLM, PacedModel
+from app.llm import LLM, PacedModel, read_rate_limit
 
 
 class FakeDatabase:
@@ -43,9 +43,9 @@ def ask(client):
     return asyncio.run(answer(llm, FakeDatabase(), "card", {"public.items": set()}, [], "lamp price?"))
 
 
-def rate_limited():
+def rate_limited(text="slow down"):
     response = httpx.Response(429, request=httpx.Request("POST", "https://example.com"))
-    return openai.RateLimitError("slow down", response=response, body=None)
+    return openai.RateLimitError(text, response=response, body=None)
 
 
 def test_query_then_reply():
@@ -68,6 +68,29 @@ def test_rate_limit_switches_model():
     client = FakeClient(rate_limited(), ("reply", {"answer": "ok", "basis": "found"}))
     assert ask(client).answer == "ok"
     assert [r["model"] for r in client.requests] == ["first", "second"]
+
+
+DAILY = ("Error code: 429 - [{'error': {'details': [{'violations': [{'quotaId': "
+         "'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]}, {'retryDelay': '7s'}]}}]")
+
+
+def test_rate_limit_message_tells_daily_from_minute():
+    assert read_rate_limit(rate_limited(DAILY)) == (
+        "GenerateRequestsPerDayPerProjectPerModel-FreeTier", 900)
+    minute = DAILY.replace("PerDay", "PerMinute")
+    assert read_rate_limit(rate_limited(minute))[1] == 7
+    assert read_rate_limit(rate_limited("Please retry in 12.5s.")) == ("unnamed", 12.5)
+    assert read_rate_limit(rate_limited()) == ("unnamed", 10)
+
+
+def test_spent_daily_quota_hands_off_at_once_without_more_calls():
+    client = FakeClient(rate_limited(DAILY), rate_limited(DAILY))
+    llm = LLM(client, [ModelLimit("first", 10), ModelLimit("second", 10)])
+    started = time.monotonic()
+    for _ in range(2):  # the second message must not call any model
+        assert asyncio.run(answer(llm, FakeDatabase(), "card", {}, [], "hi")).handoff is True
+    assert time.monotonic() - started < 1
+    assert len(client.requests) == 2
 
 
 def test_loop_always_ends_in_handoff():

@@ -11,8 +11,10 @@ import json
 import re
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Lock
 
 POINTS = {"correct": 2, "correct_handoff": 1, "wrong": 0, "made_up": -3}
 
@@ -43,8 +45,9 @@ def run(base_url: str, db_url: str, examples: str, output: str, parallel: str = 
     for case in cases:
         sessions.setdefault(case["session_id"], []).append(case)
 
-    def run_session(turns: list[dict]) -> list[list]:
-        rows = []
+    lock = Lock()
+
+    def run_session(turns: list[dict]) -> None:
         for case in turns:  # the turns of one conversation stay in order
             started = time.monotonic()
             reply = post(f"{base_url}/chat", {
@@ -52,18 +55,20 @@ def run(base_url: str, db_url: str, examples: str, output: str, parallel: str = 
                 "message": case["message"]})
             seconds = round(time.monotonic() - started, 1)
             missing = sorted(numbers(case["expected_answer"]) - numbers(reply["answer"]))
-            rows.append([case["no"], case["message"], case["expected_answer"], reply["answer"],
-                         reply["handoff"], seconds, missing, first_verdict(case, reply)])
-            print(case["no"], seconds, "s", rows[-1][-1], "|", reply["answer"][:90])
-        return rows
+            verdict = first_verdict(case, reply)
+            with lock:
+                writer.writerow([case["no"], case["message"], case["expected_answer"],
+                                 reply["answer"], reply["handoff"], seconds, missing, verdict])
+                file.flush()  # a stopped run keeps every answer so far
+                print(case["no"], seconds, "s", verdict, "|", reply["answer"][:90])
 
-    with ThreadPoolExecutor(int(parallel)) as pool:
-        rows = sorted(row for part in pool.map(run_session, sessions.values()) for row in part)
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
     with open(output, "w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["no", "message", "expected", "answer", "handoff", "seconds",
                          "numbers_missing", "verdict"])
-        writer.writerows(rows)
+        with ThreadPoolExecutor(int(parallel)) as pool:
+            list(pool.map(run_session, sessions.values()))  # list() raises any error here
 
 
 def score(path: str) -> None:

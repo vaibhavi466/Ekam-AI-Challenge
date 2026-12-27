@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 from collections import deque
 
@@ -15,7 +16,18 @@ log = logging.getLogger("ekam")
 HEDGE_SECONDS = 2.5
 HEDGE_MAX_LOAD = 0.8  # but only while that model has some of its minute left
 CALL_TIMEOUT_SECONDS = 8
+DAILY_QUOTA_PAUSE_SECONDS = 900  # a spent daily quota will not return soon, but look now and then
 CHARS_PER_TOKEN = 3.5  # rough, on the safe side
+
+
+def read_rate_limit(error: openai.RateLimitError) -> tuple[str, float]:
+    """Return which quota was hit, and how many seconds to leave the model alone."""
+    text = str(error)
+    names = re.findall(r"quotaId\W+([\w-]+)", text) or re.findall(r"quota_?[mM]etric\W+([\w./-]+)", text)
+    if re.search(r"per_?day", text, re.I):
+        return ",".join(names) or "daily", DAILY_QUOTA_PAUSE_SECONDS
+    delay = re.search(r"(?:retryDelay\W+|retry in )([\d.]+)", text)
+    return ",".join(names) or "unnamed", min(float(delay[1].rstrip(".")) if delay else 10, 60)
 
 
 class PacedModel:
@@ -63,9 +75,11 @@ class LLM:
             response = await self.client.chat.completions.create(
                 model=model.name, messages=messages, tools=tools, tool_choice="required")
         except openai.APIError as error:
-            log.warning("model=%s error=%s status=%s", model.name, type(error).__name__,
-                        getattr(error, "status_code", None))
-            pause = 10 if isinstance(error, openai.RateLimitError) else 1
+            quota, pause = "-", 1.0
+            if isinstance(error, openai.RateLimitError):
+                quota, pause = read_rate_limit(error)
+            log.warning("model=%s error=%s status=%s quota=%s pause=%.0f", model.name,
+                        type(error).__name__, getattr(error, "status_code", None), quota, pause)
             model.blocked_until = time.monotonic() + pause
             return None
         log.info("model=%s seconds=%.1f", model.name, time.monotonic() - started)
@@ -73,6 +87,8 @@ class LLM:
 
     async def ask(self, messages: list[dict], tools: list[dict], arrived: float | None = None):
         """Return the first good reply, retrying until the caller's deadline cancels us.
+
+        Returns None at once if every model is out of quota for longer than a chat may take.
 
         When calls run short the customer who has waited longest goes first. Otherwise every
         message in a burst gets one call, none gets its last one, and all of them time out.
@@ -98,6 +114,9 @@ class LLM:
                         self.waiting.remove(arrived)
                     running[asyncio.create_task(self._call(model, messages, tools))] = model
                 elif not running:
+                    give_up_at = time.monotonic() + config.CHAT_DEADLINE_SECONDS
+                    if all(model.blocked_until > give_up_at for model in self.models):
+                        return None
                     await asyncio.sleep(0.2)
                     continue
                 done, _ = await asyncio.wait(
