@@ -38,7 +38,7 @@ class FakeClient:
 
 def ask(client):
     llm = LLM(client, [ModelLimit("first", 10), ModelLimit("second", 10)])
-    return asyncio.run(answer(llm, FakeDatabase(), "card", {"public.items"}, [], "lamp price?"))
+    return asyncio.run(answer(llm, FakeDatabase(), "card", {"public.items": set()}, [], "lamp price?"))
 
 
 def rate_limited():
@@ -48,7 +48,7 @@ def rate_limited():
 
 def test_query_then_reply():
     client = FakeClient(("run_sql", {"sql": "SELECT price FROM items"}),
-                        ("reply", {"answer": "It is Rs 3,519.", "handoff": False}))
+                        ("reply", {"answer": "It is Rs 3,519.", "basis": "found"}))
     reply = ask(client)
     assert (reply.answer, reply.handoff) == ("It is Rs 3,519.", False)
     assert "3519" in client.requests[1]["messages"][-1]["content"]
@@ -57,13 +57,13 @@ def test_query_then_reply():
 
 def test_rejected_sql_goes_back_to_the_model():
     client = FakeClient(("run_sql", {"sql": "DROP TABLE items"}),
-                        ("reply", {"answer": "ok", "handoff": False}))
+                        ("reply", {"answer": "ok", "basis": "found"}))
     ask(client)
     assert client.requests[1]["messages"][-1]["content"].startswith("REJECTED")
 
 
 def test_rate_limit_switches_model():
-    client = FakeClient(rate_limited(), ("reply", {"answer": "ok", "handoff": False}))
+    client = FakeClient(rate_limited(), ("reply", {"answer": "ok", "basis": "found"}))
     assert ask(client).answer == "ok"
     assert [r["model"] for r in client.requests] == ["first", "second"]
 
@@ -76,3 +76,13 @@ def test_loop_always_ends_in_handoff():
 def test_clean_removes_markdown_and_limits_length():
     assert clean("**Yes**, `A` has 14.") == "Yes, A has 14."
     assert len(clean("a" * 2000)) == 1000
+
+
+def test_code_sets_handoff_from_the_basis():
+    for basis, handoff in [("not_listed", False), ("not_covered", True), ("needs_person", True)]:
+        assert ask(FakeClient(("reply", {"basis": basis, "answer": "ok"}))).handoff is handoff
+
+
+def test_handoff_never_sends_the_models_wording():
+    reply = ask(FakeClient(("reply", {"basis": "needs_person", "answer": "Her email is a@b.com"})))
+    assert "a@b.com" not in reply.answer

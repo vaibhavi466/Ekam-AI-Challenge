@@ -40,7 +40,7 @@ class ChatRequest(BaseModel):
 class Source:
     db: Database
     card: str
-    tables: set[str]
+    tables: dict[str, set[str]]  # table name -> its private columns
 
 
 @dataclass
@@ -63,7 +63,7 @@ async def build_source(db_url: str) -> Source:
                 await add_values(db, tables)
         except TimeoutError:
             log.warning("value sampling timed out, using what we have")
-        return Source(db, render_card(tables), {t.full_name.lower() for t in tables})
+        return Source(db, render_card(tables), {t.full_name.lower(): t.private for t in tables})
     except BaseException:
         await db.close()
         raise

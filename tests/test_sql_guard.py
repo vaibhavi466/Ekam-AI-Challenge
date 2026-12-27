@@ -2,7 +2,8 @@ import pytest
 
 from app.sql_guard import UnsafeSQL, check_sql
 
-TABLES = {"public.stock", "public.stores", "shop.orders"}
+TABLES = {"public.stock": set(), "public.stores": set(), "shop.orders": set(),
+          "public.guests": {"email", "cell"}}
 
 
 @pytest.mark.parametrize("sql", [
@@ -11,6 +12,7 @@ TABLES = {"public.stock", "public.stores", "shop.orders"}
     "SELECT 1 FROM stock UNION SELECT 2 FROM stores",
     'SELECT * FROM shop."Orders" o JOIN stores USING (id)',
     "SELECT round(avg(qty), 2), max(d)::date + interval '10 days' FROM stock",
+    "SELECT count(*), min(g.city) FROM guests g JOIN stock s ON s.id = g.id",
     "SELECT string_agg(name, ', ') FILTER (WHERE name ILIKE '%a%') FROM stores",
 ])
 def test_allows_normal_queries(sql):
@@ -29,6 +31,13 @@ def test_allows_normal_queries(sql):
     "SELECT * FROM pg_shadow",
     "SELECT * FROM pg_catalog.pg_user",
     "SET ROLE postgres",
+    "SELECT email FROM guests",
+    "SELECT * FROM guests",
+    "SELECT g.* FROM guests g",
+    "SELECT g FROM guests g",
+    "SELECT row_to_json(guests) FROM guests",
+    "SELECT x FROM (SELECT lower(g.CELL) AS x FROM guests g) q",
+    "WITH a AS (SELECT * FROM guests) SELECT * FROM a",
     "not sql at all",
     "",
 ])

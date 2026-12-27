@@ -34,9 +34,12 @@ SAMPLE_ROWS = 20000       # rows looked at per table
 MAX_LISTED_VALUES = 40    # list every value of a column with this many or fewer
 MAX_CARD_CHARS = 40000
 PRIVATE_COLUMN = re.compile(
-    r"phone|mobile|e_?mail|address|passw|token|secret|birth|dob|aadhaa?r|passport|card_?n", re.I)
+    r"phone|mobile|cell|^tel|^ph(_?no)?$|e_?mail|^eml|address|passw|token|secret|birth|dob"
+    r"|aadhaa?r|passport|card_?n", re.I)
 PERSON_TABLE = re.compile(
     r"customer|client|user|member|patient|guest|student|employee|staff|people|person|contact", re.I)
+PERSON_NAME_COLUMN = re.compile(r"^(f|l|first|last|full|sur|middle)_?(nm|name)$", re.I)
+PERSONAL_VALUE = re.compile(r"[^@\s]+@[^@\s]+\.\w+|\+?[\d\s()-]{10,}")
 
 
 @dataclass
@@ -48,10 +51,22 @@ class Table:
     keys: list[str] = field(default_factory=list)
     notes: dict[str, str] = field(default_factory=dict)
     full_rows: str = ""
+    private: set[str] = field(default_factory=set)  # columns the bot may never read
 
     @property
     def full_name(self) -> str:
         return f"{self.schema}.{self.name}"
+
+    @property
+    def is_about_people(self) -> bool:
+        return bool(PERSON_TABLE.search(self.name)
+                    or any(PERSON_NAME_COLUMN.search(column) for column, *_ in self.columns))
+
+    def mark_private_columns(self) -> None:
+        """Contact details of people are private. A shop's own phone number is not."""
+        for column, *_ in self.columns:
+            if PRIVATE_COLUMN.search(column) and (self.is_about_people or PERSON_TABLE.search(column)):
+                self.private.add(column.lower())
 
 
 def quoted(name: str) -> str:
@@ -69,6 +84,8 @@ async def load_tables(db: Database) -> list[Table]:
     for schema, table, definition in key_rows:
         if (schema, table) in tables:
             tables[(schema, table)].keys.append(definition)
+    for table in tables.values():
+        table.mark_private_columns()
     return list(tables.values())
 
 
@@ -76,7 +93,7 @@ async def _describe_values(db: Database, table: Table) -> None:
     """Add value ranges and samples. Private columns are never sampled."""
     source = sql.SQL("(SELECT * FROM {} LIMIT {}) s").format(
         sql.Identifier(table.schema, table.name), sql.Literal(SAMPLE_ROWS))
-    is_person_table = bool(PERSON_TABLE.search(table.name))
+    is_person_table = table.is_about_people
     long_text = False
     _, [(row_count,)] = await db.fetch(sql.SQL("SELECT count(*) FROM {}").format(source))
 
@@ -97,6 +114,9 @@ async def _describe_values(db: Database, table: Table) -> None:
             if not rows:
                 continue
             values = [value[:60] for value, _ in rows]
+            if is_person_table and any(PERSONAL_VALUE.fullmatch(value) for value in values):
+                table.private.add(column.lower())
+                continue
             long_text = long_text or rows[0][1] > 60
             if len(rows) <= MAX_LISTED_VALUES and (not is_person_table or row_count > 5 * len(rows)):
                 table.notes[column] = "values: " + " | ".join(values)
@@ -131,6 +151,9 @@ def render_card(tables: list[Table]) -> str:
         title = f"TABLE {quoted(table.schema) + '.' if needs_schema else ''}{quoted(table.name)}"
         lines = [title + (f"  -- {table.comment}" if table.comment else "")]
         for column, type_name, _, comment in table.columns:
+            if column.lower() in table.private:
+                lines.append(f"  {quoted(column)}  -- private, cannot be read")
+                continue
             extra = "; ".join(x for x in (comment, table.notes.get(column)) if x)
             lines.append(f"  {quoted(column)} {type_name}" + (f"  -- {extra}" if extra else ""))
         lines += [f"  {key}" for key in table.keys]
