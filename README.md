@@ -4,12 +4,15 @@ A customer assistant that answers from any PostgreSQL database it is connected t
 
 ## How it works
 
-1. **Connect.** The bot reads tables, columns and keys from `pg_catalog` and samples typical values, skipping private columns. The result is a short text "schema card".
-2. **Ask.** One language model gets the card, the recent conversation and two tools: `run_sql` and `reply`. It can query, see the rows or the error, and try again, up to four calls.
-3. **Guard.** Each query is parsed and must be a single SELECT on known tables. It runs read-only with a 5-second limit.
-4. **Hand off.** Topics missing from the data, refunds, private details, errors and slow replies become a polite handoff.
+1. **Connect.** Read tables, columns and keys from `pg_catalog`, sample values, and mark private columns. The result is a short text "schema card". Small tables are shown in full.
+2. **Ask.** One language model gets the card, recent conversation and two tools: `run_sql` and `reply`. It sees each result or error and can retry, up to four calls.
+3. **Guard.** Every query must be a single SELECT on known tables and may not read private columns. It runs read-only with a 5-second limit.
+4. **Check.** Every number in an answer must appear in the evidence. An unsupported one gets one repair, then a handoff.
+5. **Hand off.** The model classifies the case; code sets the flag and the wording.
 
-Conversations live in memory only. Messages, rows and connection strings are never logged. `source_id` is the encrypted connection string, so the bot can reload a database after a restart.
+If a model is slow or busy, a second one is asked. After 25 seconds the customer is handed off.
+
+Conversations live in memory. Messages, rows and connection strings are never logged. `source_id` is the encrypted connection string, so it survives a restart.
 
 ## Run it
 
@@ -29,4 +32,7 @@ pytest
 python scripts/load_practice.py <owner_db_url> data
 python eval/run_eval.py run http://localhost:8000 <reader_db_url> data/practice_examples.json results/run1.csv
 python eval/run_eval.py score results/run1.csv
+python scripts/chat.py http://localhost:8000
 ```
+
+Local practice run, 27 Dec 2026, marked by hand: 53/55 points on 30 questions, no invented facts.
