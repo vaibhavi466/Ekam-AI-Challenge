@@ -17,7 +17,7 @@ MAX_ANSWER_CHARS = 1000
 
 # Models separated by "," share the work. Models after "|" are used only when those are busy.
 # Each entry is name:requests_per_minute:tokens_per_minute.
-DEFAULT_MODELS = "gemini-3.5-flash-lite:15:250000,gemini-3.1-flash-lite:15:250000"
+DEFAULT_MODELS = "gemini-3.5-flash-lite:15:250000,gemini-3.1-flash-lite:15:250000|gemma-4-26b-a4b-it:30:16000"
 
 
 @dataclass(frozen=True)

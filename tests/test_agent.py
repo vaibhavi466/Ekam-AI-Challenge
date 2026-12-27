@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import httpx2 as httpx
 import openai
+import pytest
 
 from app.agent import answer, clean
 from app.config import ModelLimit
@@ -108,6 +109,21 @@ def test_slow_model_is_overtaken_by_the_other(monkeypatch):
 
     client.chat.completions.create = create
     assert ask(client).answer == "fast"
+
+
+def test_oldest_message_gets_the_next_free_call():
+    llm = LLM(FakeClient(("reply", {"basis": "found", "answer": "ok"})), [ModelLimit("only", 5)])
+    llm.waiting.append(1.0)  # an older message is already waiting
+
+    async def newer_then_older():
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.5):
+                await llm.ask([], [], arrived=2.0)
+        llm.waiting.clear()
+        assert await llm.ask([], [], arrived=1.0)
+
+    asyncio.run(newer_then_older())
+    assert llm.waiting == []
 
 
 def test_token_limit_makes_a_model_wait():

@@ -31,6 +31,7 @@ ORDER BY k.contype DESC
 """
 
 SAMPLE_ROWS = 20000       # rows looked at per table
+MAX_FULL_TABLE_ROWS = 50   # show every row of tables this small, which saves a model call
 MAX_LISTED_VALUES = 40    # list every value of a column with this many or fewer
 MAX_CARD_CHARS = 40000
 PRIVATE_COLUMN = re.compile(
@@ -94,7 +95,6 @@ async def _describe_values(db: Database, table: Table) -> None:
     source = sql.SQL("(SELECT * FROM {} LIMIT {}) s").format(
         sql.Identifier(table.schema, table.name), sql.Literal(SAMPLE_ROWS))
     is_person_table = table.is_about_people
-    long_text = False
     _, [(row_count,)] = await db.fetch(sql.SQL("SELECT count(*) FROM {}").format(source))
 
     for column, _, category, _ in table.columns:
@@ -108,22 +108,21 @@ async def _describe_values(db: Database, table: Table) -> None:
                 table.notes[column] = f"{low} to {high}"
         elif category in ("S", "E"):  # text and enums
             _, rows = await db.fetch(sql.SQL(
-                "SELECT {0}::text, max(length({0}::text)) OVER () FROM {1} "
+                "SELECT {0}::text FROM {1} "
                 "WHERE {0} IS NOT NULL GROUP BY {0} ORDER BY count(*) DESC, 1 LIMIT {2}"
             ).format(name, source, sql.Literal(MAX_LISTED_VALUES + 1)))
             if not rows:
                 continue
-            values = [value[:60] for value, _ in rows]
+            values = [value[:60] for (value,) in rows]
             if is_person_table and any(PERSONAL_VALUE.fullmatch(value) for value in values):
                 table.private.add(column.lower())
                 continue
-            long_text = long_text or rows[0][1] > 60
             if len(rows) <= MAX_LISTED_VALUES and (not is_person_table or row_count > 5 * len(rows)):
                 table.notes[column] = "values: " + " | ".join(values)
             elif not is_person_table:
                 table.notes[column] = "examples: " + " | ".join(values[:4])
 
-    if long_text and row_count <= 40 and not is_person_table:  # policy or FAQ style table
+    if 0 < row_count <= MAX_FULL_TABLE_ROWS and not is_person_table and not table.private:
         table.notes.clear()  # every row is shown, so samples add nothing
         table.full_rows = await db.query_as_text(
             sql.SQL("SELECT * FROM {}").format(sql.Identifier(table.schema, table.name)))

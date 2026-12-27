@@ -13,7 +13,8 @@ log = logging.getLogger("ekam")
 
 # A healthy call takes about one second. After this long we also ask another model.
 HEDGE_SECONDS = 2.5
-CALL_TIMEOUT_SECONDS = 12
+HEDGE_MAX_LOAD = 0.8  # but only while that model has some of its minute left
+CALL_TIMEOUT_SECONDS = 8
 CHARS_PER_TOKEN = 3.5  # rough, on the safe side
 
 
@@ -53,6 +54,7 @@ class LLM:
             api_key=config.API_KEY or "missing", base_url=config.BASE_URL,
             max_retries=0, timeout=CALL_TIMEOUT_SECONDS)
         self.models = [PacedModel(limit) for limit in limits or config.model_limits()]
+        self.waiting: list[float] = []  # arrival times of messages waiting for a free slot
 
     async def _call(self, model: PacedModel, messages: list[dict], tools: list[dict]):
         """Return the model's message, or None if the call failed."""
@@ -69,17 +71,31 @@ class LLM:
         log.info("model=%s seconds=%.1f", model.name, time.monotonic() - started)
         return response.choices[0].message if response.choices else None
 
-    async def ask(self, messages: list[dict], tools: list[dict]):
-        """Return the first good reply, retrying until the caller's deadline cancels us."""
+    async def ask(self, messages: list[dict], tools: list[dict], arrived: float | None = None):
+        """Return the first good reply, retrying until the caller's deadline cancels us.
+
+        When calls run short the customer who has waited longest goes first. Otherwise every
+        message in a burst gets one call, none gets its last one, and all of them time out.
+        """
+        arrived = arrived or time.monotonic()
         tokens = len(json.dumps([messages, tools], ensure_ascii=False)) / CHARS_PER_TOKEN
         running: dict[asyncio.Task, PacedModel] = {}
+        self.waiting.append(arrived)
         try:
             while True:
                 idle = [model for model in self.models if model not in running.values()]
                 ready = [model for model in idle if model.wait_time(tokens) == 0]
+                if running:
+                    ready = [model for model in ready if model.load() < HEDGE_MAX_LOAD]
+                elif arrived > min(self.waiting):
+                    ready = []
                 if ready:
                     model = min(ready, key=lambda m: (m.limit.tier, m.load()))
                     model.calls.append((time.monotonic(), tokens))
+                    if running:
+                        log.info("model=%s hedge", model.name)
+                    else:
+                        self.waiting.remove(arrived)
                     running[asyncio.create_task(self._call(model, messages, tools))] = model
                 elif not running:
                     await asyncio.sleep(0.2)
@@ -90,6 +106,10 @@ class LLM:
                     del running[task]
                     if message := task.result():
                         return message
+                if not running:
+                    self.waiting.append(arrived)
         finally:
+            if arrived in self.waiting:
+                self.waiting.remove(arrived)
             for task in running:
                 task.cancel()

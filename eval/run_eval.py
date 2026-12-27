@@ -1,6 +1,6 @@
 """Send example conversations to the running API and score the replies.
 
-Run:    python eval/run_eval.py run <base_url> <db_url> <examples.json> <output.csv>
+Run:    python eval/run_eval.py run <base_url> <db_url> <examples.json> <output.csv> [parallel]
 Score:  python eval/run_eval.py score <output.csv>
 
 "run" fills in the obvious verdicts. Read the rows marked "review", replace that word with
@@ -11,6 +11,7 @@ import json
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 
 POINTS = {"correct": 2, "correct_handoff": 1, "wrong": 0, "made_up": -3}
@@ -33,25 +34,36 @@ def first_verdict(case: dict, reply: dict) -> str:
     return "wrong" if reply["handoff"] else "review"
 
 
-def run(base_url: str, db_url: str, examples: str, output: str) -> None:
+def run(base_url: str, db_url: str, examples: str, output: str, parallel: str = "1") -> None:
     with open(examples, encoding="utf-8") as file:
         cases = json.load(file)
     source_id = post(f"{base_url}/connect", {"db_url": db_url})["source_id"]
     run_id = str(int(time.time()))  # fresh sessions on every run
-    with open(output, "w", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
-        writer.writerow(["no", "message", "expected", "answer", "handoff", "seconds",
-                         "numbers_missing", "verdict"])
-        for case in cases:
+    sessions: dict[str, list[dict]] = {}
+    for case in cases:
+        sessions.setdefault(case["session_id"], []).append(case)
+
+    def run_session(turns: list[dict]) -> list[list]:
+        rows = []
+        for case in turns:  # the turns of one conversation stay in order
             started = time.monotonic()
             reply = post(f"{base_url}/chat", {
                 "source_id": source_id, "session_id": f"{run_id}-{case['session_id']}",
                 "message": case["message"]})
             seconds = round(time.monotonic() - started, 1)
             missing = sorted(numbers(case["expected_answer"]) - numbers(reply["answer"]))
-            writer.writerow([case["no"], case["message"], case["expected_answer"], reply["answer"],
-                             reply["handoff"], seconds, missing, first_verdict(case, reply)])
-            print(case["no"], seconds, "s", first_verdict(case, reply), "|", reply["answer"][:90])
+            rows.append([case["no"], case["message"], case["expected_answer"], reply["answer"],
+                         reply["handoff"], seconds, missing, first_verdict(case, reply)])
+            print(case["no"], seconds, "s", rows[-1][-1], "|", reply["answer"][:90])
+        return rows
+
+    with ThreadPoolExecutor(int(parallel)) as pool:
+        rows = sorted(row for part in pool.map(run_session, sessions.values()) for row in part)
+    with open(output, "w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["no", "message", "expected", "answer", "handoff", "seconds",
+                         "numbers_missing", "verdict"])
+        writer.writerows(rows)
 
 
 def score(path: str) -> None:

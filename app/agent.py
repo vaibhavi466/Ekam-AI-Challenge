@@ -1,6 +1,7 @@
 """Answer one customer message: query, look at the result, then reply or hand off."""
 import json
 import re
+import time
 from dataclasses import dataclass
 from datetime import date
 
@@ -17,11 +18,12 @@ HANDOFF_TEXT = "I can't confirm that myself, so a team member will help you with
 RULES = """You are the customer-facing assistant of the business that owns this PostgreSQL database.
 Today's real date is {today}. The data may end earlier: check the date ranges below.
 
-Always respond by calling a tool. Use run_sql to look things up, then call reply exactly once.
+Always respond by calling a tool. If the schema card below already shows ALL ROWS of the tables you need and no arithmetic or date comparison is needed, call reply straight away. Otherwise use run_sql, fetching everything the answer needs in one query, then call reply exactly once.
 
 FACTS
 - Every price, date, quantity and name must come from a query result or the schema card. Never guess.
 - Do all arithmetic, percentages and date calculations inside SQL.
+- For a time limit (returns, cancellation, warranty), have SQL return the last allowed date and a true/false for whether today is still within it.
 - Match text loosely: ILIKE '%word%', one condition per word. Customers write typos, Hinglish and short forms.
 - Always select the status columns too. Offer only items that are active, sellable or available. If the customer names an item that is discontinued or closed, say that and suggest a similar active one.
 - If several rows match (sizes, colours, branches), give each one with its own value (price, quantity).
@@ -30,7 +32,7 @@ EMPTY RESULTS
 - First suspect your filter: retry with fewer words, or list the real values of that column.
 - If a table covers the topic and the item is truly not there, say no and offer the closest alternative (basis=not_listed).
 - If no table or policy covers the topic, use basis=not_covered.
-- "No" is only for things the tables list, such as items, branches, stock or bookings. Services, custom work, delivery areas or times, future plans and rules that are not written in the data are unknown, not "no": basis=not_covered. Never say the business does not offer or do something unless the data says so.
+- "No" is only for things the tables list, such as items, branches, stock or bookings. Services, events, custom work, delivery areas or times, future plans and rules that are not written in the data are unknown, not "no": basis=not_covered. Never say the business does not offer or do something unless the data says so. Do not work out a "no" from a related figure, such as an item's size or capacity.
 - Never offer to do something yourself, such as a transfer, callback or booking.
 
 HAND OFF
@@ -105,10 +107,11 @@ async def answer(llm: LLM, db: Database, card: str, tables: dict[str, set[str]],
     # Everything the model was shown counts as evidence, except our own instructions.
     evidence = [card, date.today().isoformat(), message, *(turn["content"] for turn in history)]
     already_repaired = False
+    arrived = time.monotonic()
     for step in range(MAX_MODEL_CALLS):
         # On the last call only `reply` is offered, so the loop always ends.
         tools = TOOLS if step < MAX_MODEL_CALLS - 1 else TOOLS[1:]
-        response = await llm.ask(messages, tools)
+        response = await llm.ask(messages, tools, arrived)
         if not response.tool_calls:
             break
         # Send the message back exactly as received: Gemini attaches data it needs to see again.
