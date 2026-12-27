@@ -8,7 +8,7 @@ import openai
 import pytest
 
 from app.agent import answer, clean
-from app.config import ModelLimit
+from app.config import MAX_MODEL_CALLS, ModelLimit
 from app.llm import LLM, PacedModel, messages_for, read_rate_limit
 
 
@@ -79,9 +79,9 @@ def test_rate_limit_message_tells_daily_from_minute():
     assert read_rate_limit(rate_limited(DAILY)) == (
         "GenerateRequestsPerDayPerProjectPerModel-FreeTier", 900)
     minute = DAILY.replace("PerDay", "PerMinute")
-    assert read_rate_limit(rate_limited(minute))[1] == 7
-    assert read_rate_limit(rate_limited("Please retry in 12.5s.")) == ("unnamed", 12.5)
-    assert read_rate_limit(rate_limited()) == ("unnamed", 10)
+    assert read_rate_limit(rate_limited(minute))[1] == 3
+    assert read_rate_limit(rate_limited("Please retry in 12.5s.")) == ("unnamed", 3)
+    assert read_rate_limit(rate_limited()) == ("unnamed", 3)
 
 
 def test_spent_daily_quota_hands_off_at_once_without_more_calls():
@@ -95,7 +95,7 @@ def test_spent_daily_quota_hands_off_at_once_without_more_calls():
 
 
 def test_loop_always_ends_in_handoff():
-    client = FakeClient(*[("run_sql", {"sql": "SELECT price FROM items"})] * 4)
+    client = FakeClient(*[("run_sql", {"sql": "SELECT price FROM items"})] * MAX_MODEL_CALLS)
     assert ask(client).handoff is True
 
 

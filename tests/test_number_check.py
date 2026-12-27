@@ -13,3 +13,9 @@ def test_invented_numbers_are_found():
 
 def test_customer_numbers_count_as_evidence():
     assert unsupported_numbers("Order 51790 is on its way.", [ROWS, "where is 51790"]) == set()
+
+
+def test_paise_may_be_told_in_rupees():
+    evidence = ['["TotalPaise"]\n["91200"]']
+    assert unsupported_numbers("It is Rs 912.", evidence) == set()
+    assert unsupported_numbers("It is Rs 912.", ['["Total"]\n["91200"]']) == {912}

@@ -5,12 +5,12 @@ A customer assistant that answers from any PostgreSQL database it is connected t
 ## How it works
 
 1. **Connect.** Read tables, columns and keys from `pg_catalog`, sample values, and mark private columns. The result is a short text "schema card". Small tables are shown in full.
-2. **Ask.** One language model gets the card, recent conversation and two tools: `run_sql` and `reply`. It sees each result or error and can retry, up to four calls.
+2. **Ask.** One language model gets the card, recent conversation and two tools: `run_sql` and `reply`. It sees each result or error and can retry, up to six calls.
 3. **Guard.** Every query must be a single SELECT on known tables and may not read private columns. It runs read-only with a 5-second limit.
 4. **Check.** Every number in an answer must appear in the evidence. An unsupported one gets one repair, then a handoff.
 5. **Hand off.** The model classifies the case; code sets the flag and the wording.
 
-If a model is slow or busy, a second one is asked. After 25 seconds the customer is handed off.
+Qwen 3.8 27B on Cerebras answers first. If it is slow or busy, Gemini Flash-Lite is asked. After 25 seconds the customer is handed off.
 
 Conversations live in memory. Messages, rows and connection strings are never logged. `source_id` is the encrypted connection string, so it survives a restart.
 
@@ -35,4 +35,4 @@ python eval/run_eval.py score results/run1.csv
 python scripts/chat.py http://localhost:8000
 ```
 
-Local practice run, 27 Dec 2026, marked by hand: 53/55 points on 30 questions, no invented facts.
+Local practice run, 27 Dec 2026, marked by hand: 55/55 points on 30 questions.

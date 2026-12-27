@@ -10,7 +10,7 @@ CHAT_DEADLINE_SECONDS = 25      # the contest limit is 30
 CONNECT_DEADLINE_SECONDS = 45   # the contest limit is 60
 SQL_TIMEOUT_MS = 5000
 MAX_ROWS = 50
-MAX_MODEL_CALLS = 4
+MAX_MODEL_CALLS = 6
 HISTORY_TURNS = 6
 MAX_ANSWER_CHARS = 1000
 
@@ -30,12 +30,14 @@ PROVIDERS = {
     "cerebras": Provider(
         os.getenv("CEREBRAS_BASE_URL", "https://api.cerebras.ai/v1"),
         os.getenv("CEREBRAS_API_KEY", ""),
-        {"reasoning_effort": os.getenv("CEREBRAS_REASONING", "none")}),
+        {"reasoning_effort": os.getenv("CEREBRAS_REASONING", "low")}),
 }
 
 # Models separated by "," share the work. Models after "|" are used only when those are busy.
 # Each entry is name:requests_per_minute:tokens_per_minute, with "cerebras/" before a Cerebras name.
-DEFAULT_MODELS = "gemini-3.5-flash-lite:15:250000,gemini-3.1-flash-lite:15:250000|gemma-4-26b-a4b-it:30:16000"
+DEFAULT_MODELS = (
+    "cerebras/qwen-3.8-27b:300:240000|"
+    "gemini-3.5-flash-lite:15:250000,gemini-3.1-flash-lite:15:250000|gemma-4-26b-a4b-it:30:16000")
 
 
 @dataclass(frozen=True)

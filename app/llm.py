@@ -48,7 +48,10 @@ def read_rate_limit(error: openai.RateLimitError) -> tuple[str, float]:
     if re.search(r"per[_ ]?day", " ".join(names) or text, re.I):
         return ",".join(names) or "daily", DAILY_QUOTA_PAUSE_SECONDS
     delay = re.search(r"(?:retryDelay\W+|retry in )([\d.]+)", text)
-    return ",".join(names) or "unnamed", min(float(delay[1].rstrip(".")) if delay else 10, 60)
+    header = error.response.headers.get("retry-after", "")
+    seconds = float(delay[1].rstrip(".")) if delay else float(header) if header.isdigit() else 5
+    # Providers name the worst case. Room comes back sooner, and asking again costs nothing.
+    return ",".join(names) or "unnamed", min(seconds, 3)
 
 
 class PacedModel:
@@ -104,8 +107,9 @@ class LLM:
                 quota, pause = read_rate_limit(error)
             elif getattr(error, "status_code", None) in (401, 402, 403):
                 quota, pause = "no access or credit", DAILY_QUOTA_PAUSE_SECONDS
-            log.warning("model=%s error=%s status=%s quota=%s pause=%.0f", model.name,
-                        type(error).__name__, getattr(error, "status_code", None), quota, pause)
+            log.warning("model=%s error=%s status=%s quota=%s pause=%.0f provider_says=%.150s",
+                        model.name, type(error).__name__, getattr(error, "status_code", None),
+                        quota, pause, getattr(error, "message", "").replace("\n", " "))
             model.blocked_until = time.monotonic() + pause
             return None
         usage = getattr(response, "usage", None)
