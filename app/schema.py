@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from psycopg import sql
 
-from app.database import Database
+from app.database import CUT_SHORT, Database
 
 # pg_catalog, not information_schema: a read-only user cannot see foreign keys in the latter.
 COLUMNS_SQL = """
@@ -123,9 +123,10 @@ async def _describe_values(db: Database, table: Table) -> None:
                 table.notes[column] = "examples: " + " | ".join(values[:4])
 
     if 0 < row_count <= MAX_FULL_TABLE_ROWS and not is_person_table and not table.private:
-        table.notes.clear()  # every row is shown, so samples add nothing
-        table.full_rows = await db.query_as_text(
+        rows = await db.query_as_text(
             sql.SQL("SELECT * FROM {}").format(sql.Identifier(table.schema, table.name)))
+        if not rows.endswith(CUT_SHORT):  # never label a partial table "ALL ROWS"
+            table.full_rows = rows
 
 
 async def add_values(db: Database, tables: list[Table]) -> None:
@@ -141,6 +142,16 @@ async def add_values(db: Database, tables: list[Table]) -> None:
 
 
 def render_card(tables: list[Table]) -> str:
+    """Describe the database. If that is too long, stop showing the bulkiest tables in full."""
+    show_full = sorted((t for t in tables if t.full_rows), key=lambda t: len(t.full_rows))
+    card = _render(tables, show_full)
+    while len(card) > MAX_CARD_CHARS and show_full:
+        show_full.pop()
+        card = _render(tables, show_full)
+    return card[:MAX_CARD_CHARS]
+
+
+def _render(tables: list[Table], show_full: list[Table]) -> str:
     duplicate_names = defaultdict(int)
     for table in tables:
         duplicate_names[table.name] += 1
@@ -153,10 +164,12 @@ def render_card(tables: list[Table]) -> str:
             if column.lower() in table.private:
                 lines.append(f"  {quoted(column)}  -- private, cannot be read")
                 continue
-            extra = "; ".join(x for x in (comment, table.notes.get(column)) if x)
+            # When every row is shown, samples add nothing.
+            note = None if table in show_full else table.notes.get(column)
+            extra = "; ".join(x for x in (comment, note) if x)
             lines.append(f"  {quoted(column)} {type_name}" + (f"  -- {extra}" if extra else ""))
         lines += [f"  {key}" for key in table.keys]
-        if table.full_rows:
+        if table in show_full:
             lines.append("  ALL ROWS:\n" + table.full_rows)
         parts.append("\n".join(lines))
-    return "\n\n".join(parts)[:MAX_CARD_CHARS]
+    return "\n\n".join(parts)

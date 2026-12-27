@@ -7,6 +7,7 @@ from psycopg_pool import AsyncConnectionPool
 from app.config import MAX_ROWS, SQL_TIMEOUT_MS
 
 MAX_RESULT_CHARS = 6000
+CUT_SHORT = "\n(cut short: add filters or aggregate in SQL)"
 
 
 async def _make_read_only(connection: AsyncConnection) -> None:
@@ -46,5 +47,5 @@ class Database:
         lines += [json.dumps(row, default=str, ensure_ascii=False) for row in rows[:MAX_ROWS]]
         text = "\n".join(lines)
         if len(rows) > MAX_ROWS or len(text) > MAX_RESULT_CHARS:
-            text = text[:MAX_RESULT_CHARS] + "\n(cut short: add filters or aggregate in SQL)"
+            text = text[:MAX_RESULT_CHARS] + CUT_SHORT
         return text
