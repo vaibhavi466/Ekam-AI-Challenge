@@ -20,11 +20,32 @@ DAILY_QUOTA_PAUSE_SECONDS = 900  # a spent daily quota will not return soon, but
 CHARS_PER_TOKEN = 3.5  # rough, on the safe side
 
 
+def messages_for(provider: str, messages: list[dict]) -> list[dict]:
+    """Adapt earlier model turns, which another provider may have written, to this provider."""
+    adapted = []
+    for message in messages:
+        if message.get("tool_calls"):
+            if provider == "gemini":
+                # Gemini wants its signature on every tool call; this value is Google's stand-in
+                # for calls that another model made.
+                stand_in = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+                calls = [{"extra_content": stand_in, **call} for call in message["tool_calls"]]
+                dropped = {"reasoning"}
+            else:
+                calls = [{key: value for key, value in call.items() if key != "extra_content"}
+                         for call in message["tool_calls"]]
+                dropped = {"extra_content"}
+            message = {key: value for key, value in message.items() if key not in dropped}
+            message["tool_calls"] = calls
+        adapted.append(message)
+    return adapted
+
+
 def read_rate_limit(error: openai.RateLimitError) -> tuple[str, float]:
     """Return which quota was hit, and how many seconds to leave the model alone."""
     text = error.response.text  # Gemini sends a list here, which the SDK leaves out of str(error)
     names = re.findall(r"quotaId\W+([\w-]+)", text) or re.findall(r"quota_?[mM]etric\W+([\w./-]+)", text)
-    if re.search(r"per_?day", text, re.I):
+    if re.search(r"per[_ ]?day", " ".join(names) or text, re.I):
         return ",".join(names) or "daily", DAILY_QUOTA_PAUSE_SECONDS
     delay = re.search(r"(?:retryDelay\W+|retry in )([\d.]+)", text)
     return ",".join(names) or "unnamed", min(float(delay[1].rstrip(".")) if delay else 10, 60)
@@ -62,9 +83,10 @@ class PacedModel:
 
 class LLM:
     def __init__(self, client=None, limits: list[config.ModelLimit] | None = None):
-        self.client = client or openai.AsyncOpenAI(
-            api_key=config.API_KEY or "missing", base_url=config.BASE_URL,
+        self.clients = {name: client or openai.AsyncOpenAI(
+            api_key=provider.api_key or "missing", base_url=provider.base_url,
             max_retries=0, timeout=CALL_TIMEOUT_SECONDS)
+            for name, provider in config.PROVIDERS.items()}
         self.models = [PacedModel(limit) for limit in limits or config.model_limits()]
         self.waiting: list[float] = []  # arrival times of messages waiting for a free slot
 
@@ -72,17 +94,25 @@ class LLM:
         """Return the model's message, or None if the call failed."""
         started = time.monotonic()
         try:
-            response = await self.client.chat.completions.create(
-                model=model.name, messages=messages, tools=tools, tool_choice="required")
+            provider = model.limit.provider
+            response = await self.clients[provider].chat.completions.create(
+                model=model.name, messages=messages_for(provider, messages), tools=tools,
+                tool_choice="required", **config.PROVIDERS[provider].options)
         except openai.APIError as error:
             quota, pause = "-", 1.0
             if isinstance(error, openai.RateLimitError):
                 quota, pause = read_rate_limit(error)
+            elif getattr(error, "status_code", None) in (401, 402, 403):
+                quota, pause = "no access or credit", DAILY_QUOTA_PAUSE_SECONDS
             log.warning("model=%s error=%s status=%s quota=%s pause=%.0f", model.name,
                         type(error).__name__, getattr(error, "status_code", None), quota, pause)
             model.blocked_until = time.monotonic() + pause
             return None
-        log.info("model=%s seconds=%.1f", model.name, time.monotonic() - started)
+        usage = getattr(response, "usage", None)
+        cached = getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", None)
+        log.info("model=%s seconds=%.1f tokens_in=%s cached=%s tokens_out=%s", model.name,
+                 time.monotonic() - started, getattr(usage, "prompt_tokens", None), cached,
+                 getattr(usage, "completion_tokens", None))
         return response.choices[0].message if response.choices else None
 
     async def ask(self, messages: list[dict], tools: list[dict], arrived: float | None = None):

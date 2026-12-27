@@ -9,7 +9,7 @@ import pytest
 
 from app.agent import answer, clean
 from app.config import ModelLimit
-from app.llm import LLM, PacedModel, read_rate_limit
+from app.llm import LLM, PacedModel, messages_for, read_rate_limit
 
 
 class FakeDatabase:
@@ -163,3 +163,25 @@ def test_second_tier_is_used_only_when_the_first_is_full():
     for _ in range(3):
         asyncio.run(answer(llm, FakeDatabase(), "card", {}, [], "hi"))
     assert [r["model"] for r in client.requests] == ["main", "main", "backup"]
+
+
+def test_provider_out_of_credit_falls_back_to_the_other():
+    response = httpx.Response(402, request=httpx.Request("POST", "https://example.com"))
+    broke = openai.APIStatusError("payment required", response=response, body=None)
+    client = FakeClient(broke, *[("reply", {"basis": "found", "answer": "ok"})] * 2)
+    llm = LLM(client, [ModelLimit("paid", 300, provider="cerebras"), ModelLimit("free", 15, tier=1)])
+    for _ in range(2):
+        assert asyncio.run(answer(llm, FakeDatabase(), "card", {}, [], "hi")).answer == "ok"
+    assert [r["model"] for r in client.requests] == ["paid", "free", "free"]
+
+
+def test_turns_are_adapted_when_the_provider_changes():
+    call = {"id": "c1", "type": "function", "function": {"name": "reply", "arguments": "{}"}}
+    signed = call | {"extra_content": {"google": {"thought_signature": "real"}}}
+    history = [{"role": "assistant", "reasoning": "hmm", "tool_calls": [call]},
+               {"role": "assistant", "tool_calls": [signed]}]
+    other, own = messages_for("gemini", history)
+    assert "reasoning" not in other
+    assert "skip_thought" in json.dumps(other["tool_calls"])
+    assert "real" in json.dumps(own) and "skip_thought" not in json.dumps(own)
+    assert "extra_content" not in json.dumps(messages_for("cerebras", history))
