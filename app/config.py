@@ -40,3 +40,6 @@ def model_limits() -> list[ModelLimit]:
 API_KEY = os.getenv("GEMINI_API_KEY", "")
 BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
 SOURCE_KEY = os.getenv("SOURCE_KEY", "")
+# Render sets this. Its free plan sleeps after 15 quiet minutes and needs a minute to wake up.
+PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "")
+KEEP_AWAKE_SECONDS = 600

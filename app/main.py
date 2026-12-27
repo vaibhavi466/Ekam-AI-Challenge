@@ -2,7 +2,9 @@
 import asyncio
 import logging
 import time
+import urllib.request
 from collections import OrderedDict
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from cryptography.fernet import Fernet
@@ -20,7 +22,26 @@ for noisy in ("httpx", "httpx2", "openai", "psycopg.pool"):
     logging.getLogger(noisy).setLevel(logging.ERROR)
 log = logging.getLogger("ekam")
 
-app = FastAPI()
+
+async def keep_awake() -> None:
+    """Visit our own public address now and then, so the free host does not put us to sleep."""
+    while True:
+        await asyncio.sleep(config.KEEP_AWAKE_SECONDS)
+        try:
+            await asyncio.to_thread(urllib.request.urlopen, config.PUBLIC_URL, timeout=30)
+        except OSError:
+            log.warning("keep-awake visit failed")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    visits = asyncio.create_task(keep_awake()) if config.PUBLIC_URL else None
+    yield
+    if visits:
+        visits.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
 llm = LLM()
 vault = Fernet(config.SOURCE_KEY or Fernet.generate_key())
 MAX_SESSIONS = 5000
