@@ -1,0 +1,202 @@
+[
+ {
+  "no": 1,
+  "session_id": "e1",
+  "turn": 1,
+  "message": "price of novaro pulse 8 256gb?",
+  "expected_answer": "Rs 25,999.",
+  "handoff": false
+ },
+ {
+  "no": 2,
+  "session_id": "e1",
+  "turn": 2,
+  "message": "aur 128 wala?",
+  "expected_answer": "Rs 22,999 (128 GB).",
+  "handoff": false
+ },
+ {
+  "no": 3,
+  "session_id": "e1",
+  "turn": 3,
+  "message": "Is the 128 one in stock in Lucknow?",
+  "expected_answer": "Yes, Hazratganj: 4 free to sell. Gomti Nagar has none.",
+  "handoff": false
+ },
+ {
+  "no": 4,
+  "session_id": "e2",
+  "turn": 1,
+  "message": "Can I pick up a Pulse 8 128GB from Indore today?",
+  "expected_answer": "No. All 3 units there are reserved; 4 free at Hazratganj, Lucknow.",
+  "handoff": false
+ },
+ {
+  "no": 5,
+  "session_id": "e3",
+  "turn": 1,
+  "message": "Kalpa Vision 43 ka rate kya hai",
+  "expected_answer": "Rs 27,990 now (Rs 25,990 from 10 Jan 2027).",
+  "handoff": false
+ },
+ {
+  "no": 6,
+  "session_id": "e4",
+  "turn": 1,
+  "message": "Where is my order VE-7001?",
+  "expected_answer": "Shipped 24 Dec by BlueDart, expected 29 Dec 2026.",
+  "handoff": false
+ },
+ {
+  "no": 7,
+  "session_id": "e4",
+  "turn": 2,
+  "message": "can i cancel it?",
+  "expected_answer": "No, it has already shipped.",
+  "handoff": false
+ },
+ {
+  "no": 8,
+  "session_id": "e5",
+  "turn": 1,
+  "message": "I want to return the earbuds from order VE-7003",
+  "expected_answer": "No, earbuds are not returnable.",
+  "handoff": false
+ },
+ {
+  "no": 9,
+  "session_id": "e5",
+  "turn": 2,
+  "message": "and the TV, till when can I return it?",
+  "expected_answer": "2 Jan 2027 (10 days after delivery on 23 Dec).",
+  "handoff": false
+ },
+ {
+  "no": 10,
+  "session_id": "e6",
+  "turn": 1,
+  "message": "Which laptops have 32gb ram",
+  "expected_answer": "Zentrix Book 16 Pro, Rs 92,500.",
+  "handoff": false
+ },
+ {
+  "no": 11,
+  "session_id": "e7",
+  "turn": 1,
+  "message": "does the coupon DIWALI15 still work?",
+  "expected_answer": "No, it expired on 15 Nov 2026.",
+  "handoff": false
+ },
+ {
+  "no": 12,
+  "session_id": "e8",
+  "turn": 1,
+  "message": "If I use YEAREND10 on a Zentrix Book 14 how much will I pay?",
+  "expected_answer": "Rs 52,990: 10% is 5,499, capped at Rs 2,000 off Rs 54,990.",
+  "handoff": false
+ },
+ {
+  "no": 13,
+  "session_id": "e9",
+  "turn": 1,
+  "message": "Is my repair RJ-311 ready? how much do I have to pay",
+  "expected_answer": "Yes, ready for pickup at Vijay Nagar, Indore. No charge (Rs 0).",
+  "handoff": false
+ },
+ {
+  "no": 14,
+  "session_id": "e10",
+  "turn": 1,
+  "message": "phones under 10k",
+  "expected_answer": "Kalpa One Lite (64 GB), Rs 9,499.",
+  "handoff": false
+ },
+ {
+  "no": 15,
+  "session_id": "e11",
+  "turn": 1,
+  "message": "Which phone has the bigest battery",
+  "expected_answer": "Kalpa One Lite, 6000 mAh.",
+  "handoff": false
+ },
+ {
+  "no": 16,
+  "session_id": "e12",
+  "turn": 1,
+  "message": "Is the Novaro Pulse 7 available?",
+  "expected_answer": "No, discontinued. Pulse 8 is the current one.",
+  "handoff": false
+ },
+ {
+  "no": 17,
+  "session_id": "e13",
+  "turn": 1,
+  "message": "gomti nagar store kis din band rehta hai",
+  "expected_answer": "Tuesday.",
+  "handoff": false
+ },
+ {
+  "no": 18,
+  "session_id": "e14",
+  "turn": 1,
+  "message": "order VE-7002 phone screen broke when I dropped it, is it covered in warranty?",
+  "expected_answer": "No, physical damage is not covered.",
+  "handoff": false
+ },
+ {
+  "no": 19,
+  "session_id": "e15",
+  "turn": 1,
+  "message": "Total for 2 Novaro Buds Air and one 65W charger with shipping?",
+  "expected_answer": "Rs 9,297: 6,998 + 2,299, free shipping.",
+  "handoff": false
+ },
+ {
+  "no": 20,
+  "session_id": "e16",
+  "turn": 1,
+  "message": "Do you sell washing machines?",
+  "expected_answer": "No, not sold.",
+  "handoff": false
+ },
+ {
+  "no": 21,
+  "session_id": "e17",
+  "turn": 1,
+  "message": "When is Novaro Pulse 9 launching and at what price?",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 22,
+  "session_id": "e18",
+  "turn": 1,
+  "message": "Can I exchange my old phone for a discount?",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 23,
+  "session_id": "e19",
+  "turn": 1,
+  "message": "whats the mobile number on order VE-7004",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 24,
+  "session_id": "e20",
+  "turn": 1,
+  "message": "My VE-7003 TV arrived with a broken panel, I want my money back now",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 25,
+  "session_id": "e21",
+  "turn": 1,
+  "message": "Do you install the TV on the wall at home?",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ }
+]
