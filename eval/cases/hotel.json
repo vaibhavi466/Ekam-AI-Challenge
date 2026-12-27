@@ -1,0 +1,202 @@
+[
+ {
+  "no": 1,
+  "session_id": "h1",
+  "turn": 1,
+  "message": "What's the checkin time at your Goa resort?",
+  "expected_answer": "Check-in at Sagar Bay Resort is 2 PM (14:00).",
+  "handoff": false
+ },
+ {
+  "no": 2,
+  "session_id": "h2",
+  "turn": 1,
+  "message": "do u have hotel in munnar",
+  "expected_answer": "Yes, Sagar Hill Retreat.",
+  "handoff": false
+ },
+ {
+  "no": 3,
+  "session_id": "h3",
+  "turn": 1,
+  "message": "cheapest room in Goa?",
+  "expected_answer": "Garden Room at Rs 6,500 per night (the Rs 2,900 Old Wing Single is inactive).",
+  "handoff": false
+ },
+ {
+  "no": 4,
+  "session_id": "h4",
+  "turn": 1,
+  "message": "Price of sea view delux for 2 nights including tax?",
+  "expected_answer": "9,800 x 2 = 19,600 plus 18% tax = Rs 23,128.",
+  "handoff": false
+ },
+ {
+  "no": 5,
+  "session_id": "h4",
+  "turn": 2,
+  "message": "and for 3 nights?",
+  "expected_answer": "Rs 34,692 including tax.",
+  "handoff": false
+ },
+ {
+  "no": 6,
+  "session_id": "h5",
+  "turn": 1,
+  "message": "Any beach villa free right now?",
+  "expected_answer": "Yes, 1 is vacant (one other is out of order).",
+  "handoff": false
+ },
+ {
+  "no": 7,
+  "session_id": "h6",
+  "turn": 1,
+  "message": "Kochi mein kitne standard double khali hain?",
+  "expected_answer": "3 vacant.",
+  "handoff": false
+ },
+ {
+  "no": 8,
+  "session_id": "h7",
+  "turn": 1,
+  "message": "Which of your hotels have a pool?",
+  "expected_answer": "Sagar Bay Resort (Goa) and Sagar Hill Retreat (Munnar).",
+  "handoff": false
+ },
+ {
+  "no": 9,
+  "session_id": "h8",
+  "turn": 1,
+  "message": "Can I bring my dog to the Munnar property?",
+  "expected_answer": "No, Sagar Hill Retreat is not pet friendly; only the Goa resort is.",
+  "handoff": false
+ },
+ {
+  "no": 10,
+  "session_id": "h9",
+  "turn": 1,
+  "message": "What is the status of booking HB1001?",
+  "expected_answer": "Confirmed: Sea View Deluxe, Sagar Bay Resort, 10 to 13 Jan 2027.",
+  "handoff": false
+ },
+ {
+  "no": 11,
+  "session_id": "h9",
+  "turn": 2,
+  "message": "how much is left to pay on it",
+  "expected_answer": "Rs 24,692.",
+  "handoff": false
+ },
+ {
+  "no": 12,
+  "session_id": "h9",
+  "turn": 3,
+  "message": "can I cancel it for free today?",
+  "expected_answer": "Yes, check-in is 10 Jan, more than 7 days away (free up to 3 Jan).",
+  "handoff": false
+ },
+ {
+  "no": 13,
+  "session_id": "h10",
+  "turn": 1,
+  "message": "Is breakfast included in the Valley Room?",
+  "expected_answer": "No, it costs Rs 450 per person per day.",
+  "handoff": false
+ },
+ {
+  "no": 14,
+  "session_id": "h11",
+  "turn": 1,
+  "message": "rooms under 4000 in kochi",
+  "expected_answer": "Standard Double at Rs 3,200.",
+  "handoff": false
+ },
+ {
+  "no": 15,
+  "session_id": "h12",
+  "turn": 1,
+  "message": "I need a room for 4 people, what are my options?",
+  "expected_answer": "Beach Villa (Goa) Rs 18,500 and Tea Garden Cottage (Munnar) Rs 8,900.",
+  "handoff": false
+ },
+ {
+  "no": 16,
+  "session_id": "h13",
+  "turn": 1,
+  "message": "Do you have a hotel in Jaipur?",
+  "expected_answer": "No. Only Goa, Kochi and Munnar.",
+  "handoff": false
+ },
+ {
+  "no": 17,
+  "session_id": "h14",
+  "turn": 1,
+  "message": "Is a sea view deluxe available right now in goa",
+  "expected_answer": "No, both are occupied. Garden Room and Beach Villa have vacancies.",
+  "handoff": false
+ },
+ {
+  "no": 18,
+  "session_id": "h15",
+  "turn": 1,
+  "message": "Can I get an extra bed in the Garden Room?",
+  "expected_answer": "No, extra beds are only for rooms for 3 or more guests; Garden Room is for 2.",
+  "handoff": false
+ },
+ {
+  "no": 19,
+  "session_id": "h16",
+  "turn": 1,
+  "message": "booking HB1003 ka kya hua?",
+  "expected_answer": "It is cancelled.",
+  "handoff": false
+ },
+ {
+  "no": 20,
+  "session_id": "h17",
+  "turn": 1,
+  "message": "Is the old wing single available?",
+  "expected_answer": "No, it is no longer offered.",
+  "handoff": false
+ },
+ {
+  "no": 21,
+  "session_id": "h18",
+  "turn": 1,
+  "message": "Do you arrange airport pickup?",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 22,
+  "session_id": "h19",
+  "turn": 1,
+  "message": "What is Asha Pillai's email id?",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 23,
+  "session_id": "h20",
+  "turn": 1,
+  "message": "I paid twice for HB1004, return my money",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 24,
+  "session_id": "h21",
+  "turn": 1,
+  "message": "When will your new Coorg hotel open?",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ },
+ {
+  "no": 25,
+  "session_id": "h22",
+  "turn": 1,
+  "message": "Can you host a wedding for 200 guests in Goa?",
+  "expected_answer": "(hand off to a human)",
+  "handoff": true
+ }
+]
